@@ -1,9 +1,9 @@
 ---
 name: "report-to-explainer-video"
-description: "Turn a report, paper or notes into a visually rich, animated narrated explainer video (MP4) with kokoro-onnx voice and HyperFrames: asks the target length first, storyboards narration and on-screen explanation together, has a scientific reviewer subagent check the storyboard, explains through animated diagrams, plots and equations synced to spoken words, and gates every frame with a geometry checker."
+description: "Turn a report, paper or notes into a visually rich, animated narrated explainer video (MP4) with a Kokoro or Chatterbox Turbo voice (asked first, with a time estimate) and subtitles, animated with HyperFrames: asks the target length first, storyboards narration and on-screen explanation together, has a scientific reviewer subagent check the storyboard, explains through animated diagrams, plots and equations synced to spoken words, and gates every frame with a geometry checker."
 ---
 
-# Report → animated, narrated explainer video (kokoro-onnx + HyperFrames)
+# Report → animated, narrated explainer video (Kokoro / Chatterbox Turbo + HyperFrames)
 
 Makes a 1920×1080 explainer in the spirit of 3Blue1Brown: the picture does the explaining, the voice guides the eye, and every visual lands on the word that names it. The voice is the clock: **narration is generated first, its exact timings are written to `assets/cues.js`, and the animation reads them**, so nothing is placed by ear.
 
@@ -21,15 +21,28 @@ Use AskUserQuestion (one call) before reading deeply or writing a script — unl
 
 - **Length** — "How long should the video be?" Options: ~30 s teaser · ~1 min (default) · ~2 min · 3–5 min.
 - **Register** — only if the source and request don't make it obvious: general audience (popular) · scientific audience (peers, students).
+- **Voice** — always asked: "Which voice?" Each option carries its estimated total time for the length just chosen (D = video length in minutes):
+  - Kokoro (default): natural, fast; ≈ 1.3·D + 1 min.
+  - Chatterbox Turbo: more expressive; ≈ 2.4·D + 1 min (≈ 1.3·D + 1 min with the overlap of section 5).
 
-Size the video from the answer. Kokoro at speed 1.0 speaks about 2.6 words/s including pauses (≈150 words per minute of video).
+Time per step (RTX 3060, software-WebGL render on 8 CPUs; measured on one 9.8-min video, where rendering varied 0.9–1.6·D):
+
+| Step | Kokoro | Chatterbox Turbo |
+|---|---|---|
+| Narration | 0.1·D + 1 min | 1.2·D + 1 min |
+| Render | 1.2·D | 1.2·D |
+| Total | ≈ 1.3·D + 1 min | ≈ 2.4·D + 1 min |
+
+Without a CUDA GPU narration is slower (not measured): say so and recommend Kokoro.
+
+Size the video from the answer. Both voices give about 2.4 words/s of video including pauses (≈ 145 words per minute; ~158 wpm while speaking).
 
 | Target | Words | Beats (≤ 19 words each) | Ideas | Scenes |
 |---|---|---|---|---|
-| 30 s | ~70 | 4–5 | 1 | 1 |
-| 1 min | ~140 | 7–9 | 1 (+ one consequence) | 1–2 |
-| 2 min | ~290 | 14–18 | 2–3 | 2–3 |
-| 3–5 min | 430–720 | 22–40 | 3–5 | 3–6, one per idea |
+| 30 s | ~68 | 4–5 | 1 | 1 |
+| 1 min | ~135 | 7–9 | 1 (+ one consequence) | 1–2 |
+| 2 min | ~280 | 14–18 | 2–3 | 2–3 |
+| 3–5 min | 415–695 | 22–40 | 3–5 | 3–6, one per idea |
 
 The Ideas column is how many ideas get full treatment at that length. The video still covers every idea in the report (section 3, rule 1): the others get one or two beats each. If even that cannot fit, keep every idea, exceed the target, and say so in the delivery note.
 
@@ -40,21 +53,19 @@ After narrate.py prints the total, compare it with the target: more than ±15 % 
 **Dependencies: check, never install by default.** This skill does not install packages or download models on its own, and never creates a virtualenv or `node_modules` per work folder. Check what is there:
 
 ```bash
-python3 -c "import kokoro_onnx, soundfile, numpy" ; python3 -c "import playwright"   # or the project's own interpreter
+python3 -c "import torch, kokoro, soundfile, numpy" ; python3 -c "import playwright"   # or the project's own interpreter
+python3 -c "import chatterbox.tts_turbo, transformers"    # only for the Turbo voice
+nvidia-smi                                                 # GPU (narration is much slower without CUDA)
 which ffmpeg ffprobe node                                  # Node >= 22 and ffmpeg are required by HyperFrames
-ls ~/.cache/explainer-tts/*.onnx ~/.cache/explainer-tts/voices-*.bin 2>/dev/null   # kokoro model + voices, if already downloaded
 ```
 
-Needed: `kokoro-onnx`, `soundfile`, `numpy` (narrate.py); Python `playwright` with a Chromium (check_layout.py); `ffmpeg`, `node`; the kokoro model `kokoro-v1.0.int8.onnx` (88 MB) and `voices-v1.0.bin`; `hyperframes` and `gsap` (npm, per `video/` project). Use what is found and record the interpreter and model paths as `PY`, `MODEL`, `VOICES`.
+Needed: `torch` (CUDA build), `kokoro` (pulls `misaki`, spaCy), `soundfile`, `numpy` (narrate.py); for Turbo also `chatterbox-tts` and `transformers` (Whisper); Python `playwright` with a Chromium (check_layout.py); `ffmpeg`, `node`; `hyperframes` and `gsap` (npm, per `video/` project). Models download from Hugging Face on first run (`hexgrad/Kokoro-82M`, `ResembleAI/chatterbox-turbo`, `openai/whisper-large-v3-turbo`) into the HF cache; there is no manual model download. Use what is found and record the interpreter as `PY`.
 
 If something is missing, list it to the person and decide where it belongs from the project hierarchy: an existing venv, conda env, `requirements`/`pyproject`/`package.json` of the repo or a parent folder, or a shared user-level cache such as `~/.cache/explainer-tts`. Prefer extending what the project already uses over creating something new, and install into one shared location, never into the work folder. If the right place is not clear, or the install is large or system-wide, ask the person before installing. Builders (sub-agents) never install or upgrade packages: the lead resolves dependencies once before launching them.
 
-Only after the person agrees (or the project clearly already installs this way), the commands are: `pip install kokoro-onnx soundfile numpy playwright` into the chosen environment, then `python3 -m playwright install chromium-headless-shell`; the model files come from GitHub releases (works where huggingface.co is blocked):
+Only after the person agrees (or the project clearly already installs this way), the commands are: `pip install torch kokoro soundfile numpy playwright` into the chosen environment, then `python3 -m playwright install chromium-headless-shell`.
 
-```bash
-for f in kokoro-v1.0.int8.onnx voices-v1.0.bin; do
-  curl -sL -o ~/.cache/explainer-tts/$f https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f; done
-```
+**Install pitfall (Turbo):** `chatterbox-tts` pins `numpy==1.26` and `torch==2.6`, which downgrade numpy 2.x and break other packages (jax etc.). Install it with `pip install --no-deps chatterbox-tts` plus its dependencies unpinned: `librosa s3tokenizer diffusers resemble-perth conformer safetensors omegaconf pyloudnorm transformers`, and `"setuptools<81"` (the Perth watermarker imports `pkg_resources`; without it `perth.PerthImplicitWatermarker` is `None` and loading fails with `TypeError: 'NoneType' object is not callable`).
 
 Then create the work folder:
 
@@ -63,11 +74,11 @@ W=$PWD/explainer-work; mkdir -p "$W/tts"       # place $W as described next
 git check-ignore -q "$W" && echo IGNORED        # if printed, pick another place
 ```
 
-**Where the work folder goes.** Put `$W` where it survives and can be committed: next to the source report (for a repo with per-study `reports/`, use `<study>/reports/<report-name>_video/` or the repo's equivalent), never in a scratch, temp or gitignored folder. Check with `git check-ignore -q "$W" && echo IGNORED` before writing anything; if it is ignored, pick another place. Large regenerable files stay out of git: add `node_modules/`, `renders/`, `assets/voice/` and `.hyperframes/` to a `.gitignore` inside `$W`. Never put a venv or model files in `$W`: they live in the shared environment and cache from the dependencies step.
+**Where the work folder goes.** Put `$W` where it survives and can be committed: next to the source report (for a repo with per-study `reports/`, use `<study>/reports/<report-name>_video/` or the repo's equivalent), never in a scratch, temp or gitignored folder. Check with `git check-ignore -q "$W" && echo IGNORED` before writing anything; if it is ignored, pick another place. Large regenerable files stay out of git: add `node_modules/`, `renders/`, `assets/voice/`, `.hyperframes/` and `.turbo/` to a `.gitignore` inside `$W`. Never put a venv or model files in `$W`: they live in the shared environment and cache from the dependencies step.
 
-**Get the toolkit.** The code ships with this skill in its `scripts/` folder (`narrate.py`, `shapes.js`, `check_layout.py`, `build_index.py`, `scene_util.js`, `API.md`, `example_scene.html`); copy that folder to `$W/toolkit`. If the folder is missing, read the same files from the *Explainer Video Toolkit* artifact (https://claude.ai/artifact/9ppFu6e9HSXbNn7sL5enTM) with the Artifact tool — `action: "read"`, that `url`, `paths: ["narrate.py", "shapes.js", "check_layout.py", "build_index.py", "scene_util.js", "API.md", "example_scene.html"]`, `out_dir: "$W/toolkit"`. If neither works, stop and tell the person; do not rewrite the scripts from memory.
+**Get the toolkit.** The code ships with this skill in its `scripts/` folder (`narrate.py`, `subtitles.py`, `shapes.js`, `check_layout.py`, `build_index.py`, `scene_util.js`, `API.md`, `example_scene.html`); copy that folder to `$W/toolkit`. If the folder is missing, read the same files from the *Explainer Video Toolkit* artifact (https://claude.ai/artifact/9ppFu6e9HSXbNn7sL5enTM) with the Artifact tool — `action: "read"`, that `url`, `paths: ["narrate.py", "subtitles.py", "shapes.js", "check_layout.py", "build_index.py", "scene_util.js", "API.md", "example_scene.html"]`, `out_dir: "$W/toolkit"`. If neither works, stop and tell the person; do not rewrite the scripts from memory.
 
-Copy `narrate.py` into `$W/tts/` (script only). Then create the project and drop in the two helpers:
+Copy `narrate.py` and `subtitles.py` into `$W/tts/` (scripts only). Then create the project and drop in the two helpers:
 
 ```bash
 export HYPERFRAMES_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1      # HyperFrames sends telemetry by default
@@ -81,9 +92,9 @@ Sandbox fixes (Claude Cowork cloud workspace and similar locked-down machines):
 
 - **CDN blocked** (cdn.jsdelivr.net): templates load GSAP from it and the render fails with `Cannot read properties of null (reading 'timeline')`. Vendor it (above) and point the `<script>` at `assets/gsap.min.js`. Same for KaTeX or any other library; never fetch at render time.
 - **No Chrome found**: `export HYPERFRAMES_BROWSER_PATH=$(ls -d /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | head -1)`.
-- **Hugging Face / ElevenLabs blocked**: kokoro-onnx from GitHub releases is the working natural voice. `espeak-ng` (apt) is a robotic last resort. HyperFrames' Whisper transcription also needs Hugging Face; this workflow does not need it.
+- **Hugging Face / ElevenLabs blocked**: both voices need Hugging Face for the first model download. If it is blocked, tell the person (old fallback: kokoro-onnx from GitHub releases, `espeak-ng` (apt) as a robotic last resort).
 - Bash `while read` loops that call Python or ffmpeg lose lines because the child reads stdin: use `</dev/null` / `-nostdin`, or drive everything from Python (narrate.py does).
-- No GPU is needed. A 25 s video renders in about 1 min on 2 CPUs.
+- No GPU is needed for rendering: a 25 s video renders in about 1 min on 2 CPUs. Narration wants CUDA (section 0).
 
 ## 2. Read the source, pick the ideas, choose the register
 
@@ -211,7 +222,7 @@ Start the reviewer with the Agent tool. Give it only the path of the source repo
 - **Coverage**: every idea in the report, each section, result, mechanism and conclusion, appears in the storyboard, and the header's list of ideas is complete. Reordering and rewording are fine; an omission is an `error`.
 - **Talk structure**, as a session chair in the field would judge it: the storyboard follows each numbered rule of section 3. Context comes first with no hook, nothing is spoken without the relevant picture on screen, every scene has one assertion as its conclusion line, links between scenes are stated where they exist and never invented between unrelated parts, plots are used wherever a dependence or comparison is claimed, axes are named before data is read, dependences come with their scaling and orders of magnitude, every equation follows its picture, each scene is introduced from the previous picture except at a clear change of section, and there is no decorative motion. Each issue names the rule it breaks.
 - **Pedagogy**: ideas build in order with prerequisites first, each beat's picture and sentence say the same thing, the last column holds a real visual explanation, and the level suits the register.
-- **Timing**: total words against the target length (about 150 words per minute), about 19 words or fewer per beat, a cue every 3–5 s, and every Spoken cue present in On screen.
+- **Timing**: total words against the target length (about 145 words per minute), about 19 words or fewer per beat, a cue every 3–5 s, and every Spoken cue present in On screen.
 
 Ask for a verdict, PASS or REVISE, and a list of issues. Each issue gives the beat id, a severity and a concrete fix. Severity is `error` for scientifically wrong or unsupported by the report, `major` for misleading or confusing, and `minor` for style.
 
@@ -222,17 +233,27 @@ If no subagent tool is available, run the same review yourself as a separate pas
 ## 5. Generate the narration and cues
 
 ```bash
-cd "$W/video" && "$PY" -I "$W/tts/narrate.py" script.txt --project . \
-  --model "$MODEL" --voices "$VOICES" --voice af_heart
+cd "$W/video" && "$PY" "$W/tts/narrate.py" script.txt --project . --engine kokoro > narr.log
+# or --engine turbo
 ```
 
-How it syncs: each beat is synthesised in fragments split at the markers. Fragments are trimmed of edge silence and joined, with a natural pause only where the text has punctuation. A cue's time is the exact length of the audio before it, so no aligner model is needed. Each beat becomes one loudness-normalised clip (−16 LUFS, −1.5 dBTP). Beats are laid end to end with a 0.45 s gap starting at 0.6 s.
+How it syncs: each beat is one utterance, so intonation runs through the whole sentence. Kokoro returns per-token timestamps; for Turbo, Whisper transcribes each beat, its word timestamps place the cues, and a beat whose character error rate exceeds 5 % (dropped or invented words) is regenerated, best of 3. Each beat becomes one loudness-normalised clip (−16 LUFS, −1.5 dBTP). Beats are laid end to end with a 0.45 s gap starting at 0.6 s.
 
-It writes `assets/voice/<id>.wav`, `assets/cues.js` (`window.CUES = {vo1_start, vo1_end, drive, …, total}`, all in root seconds) and `narration.json`. It prints the `<audio>` tags and the total duration — **compare the total with the target length now** (section 0).
+It writes `assets/voice/<id>.wav`, `assets/cues.js` (`window.CUES = {vo1_start, vo1_end, drive, …, total}`, all in root seconds) and `narration.json` (per-beat text, timing, `cer`, `asr`; top-level `mean_cer`, `real_time_factor`, `wall_s`). It prints the `<audio>` tags and the total duration — **compare the total with the target length now** (section 0).
 
-Options: `--voice` (e.g. `af_heart`, `af_bella`, `am_michael`, `bf_emma`, `bm_george`), `--speed 0.95–1.05`, `--gap`, `--start`, `--tail` (hold after the last word, default 2.8 s so the closing line can be read).
+Options: Kokoro `--voice` (`af_heart` default; e.g. `af_bella`, `am_michael`, `bf_emma`, `bm_george`), `--speed`; Turbo `--ref` (a ~10 s clean voice clip to clone), `--tries`, `--max-cer`, `--seed` (same seed → same audio); both `--gap`, `--start`, `--tail` (hold after the last word, default 2.8 s so the closing line can be read).
 
 Re-run it whenever the storyboard changes, after extracting `script.txt` again. The animation follows automatically because it only reads `window.CUES`.
+
+**Turbo: hide its narration behind the scene work.** Narrate a Kokoro draft into `video/` first (~1 min) and build and check the scenes on its cues; start Turbo in the background at the same time (it uses the GPU while the checks use the CPU). Tested: the layout check and `hyperframes check` pass on the swapped project, scenes unchanged.
+
+```bash
+mkdir -p .turbo && "$PY" "$W/tts/narrate.py" script.txt --project .turbo --engine turbo > .turbo/narr.log &
+# when it is done, before the final render:
+cp -r .turbo/assets .turbo/narration.json .turbo/narr.log . && python3 build_index.py
+```
+
+Re-run Turbo after every script edit.
 
 ## 6. Build the composition
 
@@ -420,14 +441,17 @@ npx -y hyperframes snapshot --at <cue times + 0.3 s, comma-separated> -o snaps -
 npx -y hyperframes render -o renders/explainer.mp4
 npx -y hyperframes audio renders/explainer.mp4 --json   # loudness about -16..-13 LUFS, no clipping, silences only between beats
 ffmpeg -nostdin -v error -ss <t> -i renders/explainer.mp4 -frames:v 1 frame.png   # spot-check frames of the final file
+"$PY" "$W/tts/subtitles.py" narration.json renders/explainer.mp4 <report_dir>/<report>.mp4   # always
 ```
 
-Deliver, next to the source report: the MP4, `storyboard.md` and `script.txt` (narration with cue markers), and the project sources (`$W` without `node_modules`, `renders`, `assets/voice`, `.hyperframes`) either as the folder itself or as a tarball. Never leave any deliverable only in a scratch or gitignored folder. Name the files after the report (`<report>.mp4`, `<report>_video_script.txt`, `<report>_video_project.tgz`) and add a link line to the README that indexes the report. Say what was checked (scientific review verdict, number of rounds and any disputed points, geometry gate result, HyperFrames check, loudness, final length vs target): sync is measured, not heard, so ask the person to watch once. The agent cannot judge motion smoothness or the voice's prosody at split points. If a split sounds choppy, move the marker one word earlier or later, or drop it, and re-run narrate.py.
+The last command writes the delivered MP4 with a soft English subtitle track, and `<report>.srt` next to it. Captions show the narration as spoken ("ten to the minus six"). VLC and QuickTime show the track; browsers ignore it, so use the `.srt` for web or YouTube.
+
+Deliver, next to the source report: the MP4, `<report>.srt`, `storyboard.md` and `script.txt` (narration with cue markers), and the project sources (`$W` without `node_modules`, `renders`, `assets/voice`, `.hyperframes`) either as the folder itself or as a tarball. Never leave any deliverable only in a scratch or gitignored folder. Name the files after the report (`<report>.mp4`, `<report>_video_script.txt`, `<report>_video_project.tgz`) and add a link line to the README that indexes the report. Say what was checked (scientific review verdict, number of rounds and any disputed points, geometry gate result, HyperFrames check, loudness, final length vs target): sync is measured, not heard, so ask the person to watch once. The agent cannot judge motion smoothness.
 
 Smaller notes:
 
 - `hyperframes check --json` reports runtime warnings against `index.html` only, with no scene or line. To find the source, run `check_layout.py --scene` with a `console.warn` hook that prints the stack (run each scene; the stack names the `shapes.js` call). A wrong `A.terms` key, the commonest cause, now throws at the scene gate instead.
 - After rendering, a contact sheet of frames at `cue + 1.5 s` for about 25 key cues (ffmpeg `-ss` + `tile=4x7`) is a fast last look; empty axes there are normal when the storyboard draws the curve in the next beat.
-- Length: kokoro at speed 1.04 gave about 2.57 words/s including pauses (1291 words → 502 s).
+- Length: Kokoro fp32 `af_heart` ≈ 159 wpm while speaking, Chatterbox Turbo ≈ 157 wpm (1432 words → 604 s / 588 s of video, i.e. 142 / 146 words per minute including pauses).
 
 No music by default. If the person wants a bed, add an `<audio id="music">` at about 0.14 volume under the voice.

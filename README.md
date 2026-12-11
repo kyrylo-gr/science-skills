@@ -30,7 +30,7 @@ Once the plugin is installed a skill is invoked as `/science-skills:<skill-name>
 
 ### `report-to-explainer-video`
 
-Turns a report, paper or set of notes into an animated, narrated explainer video (MP4) in the spirit of 3Blue1Brown, with a kokoro-onnx voice and HyperFrames animation. It asks for the target length first, sizes the script to it, builds every visual from a library of predefined shapes synced to the spoken words, and gates each frame with a geometry checker before rendering.
+Turns a report, paper or set of notes into an animated, narrated explainer video (MP4) in the spirit of 3Blue1Brown, with a Kokoro or Chatterbox Turbo voice (chosen up front, with a time estimate), subtitles and HyperFrames animation. It asks for the target length first, sizes the script to it, builds every visual from a library of predefined shapes synced to the spoken words, and gates each frame with a geometry checker before rendering.
 
 ## Adding a skill
 
